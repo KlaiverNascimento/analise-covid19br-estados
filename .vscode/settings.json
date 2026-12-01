@@ -1,0 +1,11 @@
+{
+    "sqltools.connections": [
+        {
+            "previewLimit": 50,
+            "driver": "SQLite",
+            "database": "covid19br.db",
+            "name": "covid19br"
+        }
+    ],
+    "sqltools.useNodeRuntime": true
+}

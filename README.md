@@ -11,7 +11,7 @@ Os dados históricos por estado são provenientes do repositório público manti
 ## Tecnologias
 
 - **Python 3** com **Pandas** e **NumPy** para leitura, limpeza e cálculos.
-- **SQLite** (via `sqlite3` e `pandas.to_sql`) para armazenamento local da camada ODS.
+- **SQLite** (via `sqlite3` e `pandas.to_sql`) para armazenamento local da camada ODS e da *View* de tratamento.
 - **Matplotlib** para a visualização dos resultados (etapa em andamento).
 - **Jupyter Notebook** para o fluxo de tratamento de dados.
 
@@ -27,17 +27,21 @@ analise-covid19br-estados/
 │   └── consultas.py              # Consultas à tabela ODS
 ├── projeto-principal/
 │   └── 01_tratamento_dados.ipynb # Tratamento e carga no SQLite
+├── .analise-grafica/
+│   └── 02_analise_grafica_covid.ipynb  # Análise gráfica (em início)
+├── .vscode/
+│   └── settings.json             # Conexão do SQLTools com o SQLite
 ├── database/
-│   └── covid19br.db              # Banco SQLite (tabela ODS_COVID_ESTADOS)
+│   └── covid19br.db              # Banco SQLite (tabela ODS_COVID_ESTADOS e View)
 └── sql/
-    └── consultas-sql.sql         # Consultas e Views (em construção)
+    └── VW_COVID_ESTADOS_TRATADA.sql  # View de tratamento (piso em zero e flag)
 ```
 
 - **Fonte de dados (`fontes/`):** Armazena o arquivo CSV bruto original, mantido intacto para garantir rastreabilidade e reprodutibilidade.
 - **Funções de cálculo (`funcoes/calculos.py`):** Contém a função `porcentagem_regional`, que calcula um percentual quando `total > 0` e aplica arredondamento. A função ainda precisa retornar o resultado para que ele possa ser utilizado.
 - **Consultas (`funcoes/consultas.py`):** Reúne consultas SQL executadas com Pandas sobre uma conexão SQLite, retornando os resultados em DataFrames.
 - **Tratamento e carga (Notebook):** Seleciona as colunas relevantes, aplica a padronização de nomenclatura com prefixos (`DAT_`, `NME_`, `NUM_`), remove a linha agregada `TOTAL` misturada à coluna de estados para evitar dupla contagem, faz uma primeira inspeção estatística com `describe()` nas colunas de óbitos e grava a base limpa na camada **ODS** do SQLite.
-- **Modelagem e regras no banco (SQLite):** Armazena os dados tratados localmente e, como planejado, aplicará regras analíticas via *Views* (marcação de *flag* e piso em zero para ajustes negativos, além de consultas consolidadas por estado e período).
+- **Modelagem e regras no banco (SQLite):** Armazena os dados tratados localmente e aplica as regras de ajuste de valores negativos pela *View* `VW_COVID_ESTADOS_TRATADA` (piso em zero e *flag* de ajuste). Consultas consolidadas por estado e período ainda são planejadas.
 - **Visualização (Matplotlib):** Etapa seguinte para consumir os dados já tratados e estruturados e gerar os gráficos analíticos.
 
 ## Consultas disponíveis
@@ -48,7 +52,7 @@ As funções de `funcoes/consultas.py` recebem uma conexão com o banco e consul
 - `consulta_maxima(conn)`: retorna o maior valor de óbitos acumulados registrado para cada estado, em ordem decrescente.
 - `consulta_count(conn)`: retorna a contagem de linhas da tabela.
 
-O notebook importa os módulos de consultas e cálculos, mas ainda não chama essas funções em suas células. A consulta de contagem, antes escrita no notebook, está disponível no módulo de consultas.
+O notebook importa os módulos de consultas e cálculos e usa `consulta_maxima(conn)` logo após a carga da tabela. A consulta de contagem, antes escrita no notebook, está disponível no módulo de consultas.
 
 ## Modelo de Dados (Camada ODS)
 
@@ -67,11 +71,21 @@ A tabela `ODS_COVID_ESTADOS`, no arquivo `database/covid19br.db`, contém os reg
 
 Na carga atual, a tabela possui **29.724 linhas**, **27 estados/unidades** distintos e período de **25/02/2020 a 18/03/2023**.
 
+## View de Tratamento (`VW_COVID_ESTADOS_TRATADA`)
+
+A view, definida em `sql/VW_COVID_ESTADOS_TRATADA.sql` e criada pelo notebook após a carga, expõe a `ODS_COVID_ESTADOS` com as seguintes regras:
+
+- `NUM_NOVO_OBITO` e `NUM_NOVOS_CASOS`: valores nulos ou negativos (revisões retroativas) são ajustados para `0`.
+- `NUM_OBITO`: valores nulos são substituídos por `0`.
+- `FLG_AJUSTE_NEGATIVO`: `S` quando `NUM_NOVO_OBITO` ou `NUM_NOVOS_CASOS` é negativo no registro original; `N` caso contrário.
+
+Na carga atual, a view marca **140** registros com `FLG_AJUSTE_NEGATIVO = 'S'`.
+
 ## Como Executar
 
 1. Instale as dependências: `pip install pandas numpy matplotlib`.
 2. Abra `projeto-principal/01_tratamento_dados.ipynb` com o diretório de trabalho em `projeto-principal/` (os caminhos para os arquivos e para os módulos são relativos).
-3. Execute as células em ordem. O notebook regrava a tabela `ODS_COVID_ESTADOS` a cada execução (`if_exists="replace"`). As consultas podem ser chamadas separadamente usando a conexão `conn` criada no notebook.
+3. Execute as células em ordem. O notebook regrava a tabela `ODS_COVID_ESTADOS` a cada execução (`if_exists="replace"`) e recria a view `VW_COVID_ESTADOS_TRATADA`. As consultas podem ser chamadas separadamente usando a conexão `conn` criada no notebook.
 
 ## Status Atual
 
@@ -79,12 +93,12 @@ Na carga atual, a tabela possui **29.724 linhas**, **27 estados/unidades** disti
 - [x] Remoção da linha agregada `TOTAL`.
 - [x] Carga da camada ODS no SQLite (`ODS_COVID_ESTADOS`).
 - [x] Criação de funções para consultar a tabela, contar registros e obter o máximo de óbitos por estado.
-- [ ] Validação de valores negativos oriundos de revisões retroativas.
-- [ ] Views e consultas adicionais em `sql/consultas-sql.sql` (arquivo ainda vazio).
+- [x] Tratamento de valores negativos oriundos de revisões retroativas via View `VW_COVID_ESTADOS_TRATADA` (piso em zero e *flag* `FLG_AJUSTE_NEGATIVO`).
+- [ ] Consultas SQL adicionais em `sql/` para consolidar métricas.
+- [ ] Análise gráfica em `.analise-grafica/` (notebook em início).
 
 ## Próximos Passos
 
-- Implementar a checagem de valores negativos e decidir a regra de tratamento (ex.: piso em zero com *flag*).
 - Fazer a função `porcentagem_regional` retornar o resultado e integrar as consultas ao fluxo de análise.
-- Criar as *Views* e consultas SQL para consolidar métricas (como letalidade e participações percentuais).
+- Criar consultas SQL para consolidar métricas (como letalidade e participações percentuais).
 - Desenvolver os gráficos no Matplotlib e documentar os principais achados da análise.
