@@ -12,7 +12,7 @@ Os dados históricos por estado são provenientes do repositório público manti
 
 - **Python 3** com **Pandas** e **NumPy** para leitura, limpeza e cálculos.
 - **SQLite** (via `sqlite3` e `pandas.to_sql`) para armazenamento local da camada ODS e da *View* de tratamento.
-- **Matplotlib** para a visualização dos resultados (etapa em andamento).
+- **Matplotlib** para a visualização dos resultados.
 - **Jupyter Notebook** para o fluxo de tratamento de dados.
 
 ## Estrutura e Fluxo do Projeto
@@ -24,11 +24,13 @@ analise-covid19br-estados/
 ├── fontes/                       # CSV bruto (cases-brazil-states.csv)
 ├── funcoes/
 │   ├── calculos.py               # Função porcentagem_regional
-│   └── consultas.py              # Consultas à tabela ODS
+│   ├── consultas.py              # Consultas à tabela ODS e à View
+│   └── graficos.py               # Funções de gráficos (Matplotlib)
 ├── projeto-principal/
 │   └── 01_tratamento_dados.ipynb # Tratamento e carga no SQLite
 ├── .analise-grafica/
-│   └── 02_analise_grafica_covid.ipynb  # Análise gráfica (em início)
+│   ├── 02_analise_grafica_covid.ipynb  # Análise gráfica (em andamento)
+│   └── imagens/                  # Gráficos exportados do notebook
 ├── .vscode/
 │   └── settings.json             # Conexão do SQLTools com o SQLite
 ├── database/
@@ -40,6 +42,7 @@ analise-covid19br-estados/
 - **Fonte de dados (`fontes/`):** Armazena o arquivo CSV bruto original, mantido intacto para garantir rastreabilidade e reprodutibilidade.
 - **Funções de cálculo (`funcoes/calculos.py`):** Contém a função `porcentagem_regional`, que calcula um percentual quando `total > 0` e aplica arredondamento. A função ainda precisa retornar o resultado para que ele possa ser utilizado.
 - **Consultas (`funcoes/consultas.py`):** Reúne consultas SQL executadas com Pandas sobre uma conexão SQLite, retornando os resultados em DataFrames.
+- **Gráficos (`funcoes/graficos.py`):** Funções que recebem os DataFrames das consultas e exibem gráficos de barras horizontais com Matplotlib.
 - **Tratamento e carga (Notebook):** Seleciona as colunas relevantes, aplica a padronização de nomenclatura com prefixos (`DAT_`, `NME_`, `NUM_`), remove a linha agregada `TOTAL` misturada à coluna de estados para evitar dupla contagem, faz uma primeira inspeção estatística com `describe()` nas colunas de óbitos e grava a base limpa na camada **ODS** do SQLite.
 - **Modelagem e regras no banco (SQLite):** Armazena os dados tratados localmente e aplica as regras de ajuste de valores negativos pela *View* `VW_COVID_ESTADOS_TRATADA` (piso em zero e *flag* de ajuste). Consultas consolidadas por estado e período ainda são planejadas.
 - **Visualização (Matplotlib):** Etapa seguinte para consumir os dados já tratados e estruturados e gerar os gráficos analíticos.
@@ -51,8 +54,20 @@ As funções de `funcoes/consultas.py` recebem uma conexão com o banco e consul
 - `consulta_completa(conn)`: retorna todas as colunas e linhas da tabela.
 - `consulta_maxima(conn)`: retorna o maior valor de óbitos acumulados registrado para cada estado, em ordem decrescente.
 - `consulta_count(conn)`: retorna a contagem de linhas da tabela.
+- `consulta_rank_top_5(conn)` e `consulta_rank_top_10(conn)`: retornam os 5 e os 10 estados com mais óbitos, a partir da View `VW_COVID_ESTADOS_TRATADA`.
+- `consulta_extracao_ano(conn)`: soma os óbitos novos por ano, a partir da View.
 
-O notebook importa os módulos de consultas e cálculos e usa `consulta_maxima(conn)` logo após a carga da tabela. A consulta de contagem, antes escrita no notebook, está disponível no módulo de consultas.
+O notebook de tratamento usa `consulta_maxima(conn)` logo após a carga da tabela. A análise gráfica (`.analise-grafica/`) importa as consultas e as funções de gráficos para gerar os resultados.
+
+## Resultados Gráficos
+
+Gráficos gerados pelo notebook `.analise-grafica/02_analise_grafica_covid.ipynb` a partir de `consulta_extracao_ano` e `grafico_top_obitos_por_anos`:
+
+### Total de óbitos por ano (2020–2023)
+
+![Total de óbitos por COVID-19 em cada ano](.analise-grafica/imagens/total_obitos_por_ano.png)
+
+Os óbitos se concentram em 2021, com mais de 400 mil registros, seguido por 2020, com cerca de 195 mil. Em 2022 o total cai para cerca de 75 mil e, em 2023, o período da base termina em março, por isso a barra é bem menor.
 
 ## Modelo de Dados (Camada ODS)
 
@@ -94,8 +109,14 @@ Na carga atual, a view marca **140** registros com `FLG_AJUSTE_NEGATIVO = 'S'`.
 - [x] Carga da camada ODS no SQLite (`ODS_COVID_ESTADOS`).
 - [x] Criação de funções para consultar a tabela, contar registros e obter o máximo de óbitos por estado.
 - [x] Tratamento de valores negativos oriundos de revisões retroativas via View `VW_COVID_ESTADOS_TRATADA` (piso em zero e *flag* `FLG_AJUSTE_NEGATIVO`).
+- [x] Consultas de ranking (top 5 e top 10 estados) e de óbitos por ano.
+- [x] Documentação das funções de `funcoes/` com docstrings.
+- [x] Funções de gráficos de barras (`funcoes/graficos.py`) para ranking de estados e óbitos por ano.
+- [x] Gráfico de total de óbitos por ano exportado para `.analise-grafica/imagens/`.
 - [ ] Consultas SQL adicionais em `sql/` para consolidar métricas.
-- [ ] Análise gráfica em `.analise-grafica/` (notebook em início).
+- [ ] Gráficos de ranking por estado (top 5 e top 10) exportados para `.analise-grafica/imagens/`, pois o notebook ainda não tem as saídas salvas.
+- [ ] Análise gráfica em `.analise-grafica/` (em andamento).
+- [ ] Fazer `porcentagem_regional` retornar o resultado.
 
 ## Próximos Passos
 
